@@ -1,0 +1,17 @@
+node_modules
+npm-debug.log
+.env
+.git
+.gitignore
+*.md
+!database-setup.sql
+test-*.js
+test-*.html
+*.test.js
+__tests__
+.vscode
+.idea
+coverage
+.DS_Store
+uploads/*
+!uploads/.gitkeep
