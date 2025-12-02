@@ -1,0 +1,192 @@
+// Prisma schema for AURA Messaging Service
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────
+
+enum MessageType {
+  text
+  image
+  video
+  audio
+  file
+  system
+}
+
+enum MessageStatus {
+  sent
+  delivered
+  read
+  failed
+}
+
+enum ConversationStatus {
+  active
+  archived
+  blocked
+}
+
+enum GroupType {
+  community
+  activity
+  private
+}
+
+enum GroupStatus {
+  active
+  inactive
+  archived
+}
+
+enum MemberRole {
+  owner
+  admin
+  moderator
+  member
+}
+
+enum MemberStatus {
+  active
+  muted
+  banned
+  left
+  pending
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODELS
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  profileId    String    @unique @map("profile_id") @db.Uuid
+  username     String    @unique @db.VarChar(100)
+  displayName  String?   @map("display_name") @db.VarChar(150)
+  avatarUrl    String?   @map("avatar_url") @db.VarChar(500)
+  isOnline     Boolean   @default(false) @map("is_online")
+  lastSeenAt   DateTime? @map("last_seen_at")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  sentMessages      Message[]      @relation("SentMessages")
+  conversations1    Conversation[] @relation("Participant1")
+  conversations2    Conversation[] @relation("Participant2")
+  groupMemberships  GroupMember[]
+  createdGroups     Group[]
+
+  @@map("users")
+}
+
+model Conversation {
+  id                     String             @id @default(uuid()) @db.Uuid
+  participant1ProfileId  String             @map("participant1_profile_id") @db.Uuid
+  participant2ProfileId  String             @map("participant2_profile_id") @db.Uuid
+  lastMessageId          String?            @map("last_message_id") @db.Uuid
+  lastMessageAt          DateTime?          @map("last_message_at")
+  participant1Status     ConversationStatus @default(active) @map("participant1_status")
+  participant2Status     ConversationStatus @default(active) @map("participant2_status")
+  unreadCount1           Int                @default(0) @map("unread_count_1")
+  unreadCount2           Int                @default(0) @map("unread_count_2")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+
+  // Relations
+  participant1 User      @relation("Participant1", fields: [participant1ProfileId], references: [profileId])
+  participant2 User      @relation("Participant2", fields: [participant2ProfileId], references: [profileId])
+  messages     Message[]
+
+  @@index([participant1ProfileId, participant2ProfileId])
+  @@map("conversations")
+}
+
+model Group {
+  id                String      @id @default(uuid()) @db.Uuid
+  name              String      @db.VarChar(200)
+  description       String?     @db.Text
+  imageUrl          String?     @map("image_url") @db.VarChar(500)
+  groupType         GroupType   @default(community) @map("group_type")
+  creatorProfileId  String      @map("creator_profile_id") @db.Uuid
+  externalId        String?     @map("external_id") @db.Uuid
+  maxMembers        Int?        @map("max_members")
+  isPublic          Boolean     @default(true) @map("is_public")
+  status            GroupStatus @default(active)
+  settings          Json        @default("{}")
+  memberCount       Int         @default(0) @map("member_count")
+  lastMessageAt     DateTime?   @map("last_message_at")
+  location          Json?
+  scheduledAt       DateTime?   @map("scheduled_at")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  creator User          @relation(fields: [creatorProfileId], references: [profileId])
+  members GroupMember[]
+  messages Message[]
+
+  @@index([groupType, status])
+  @@index([creatorProfileId])
+  @@map("chat_groups")
+}
+
+model GroupMember {
+  id                  String       @id @default(uuid()) @db.Uuid
+  groupId             String       @map("group_id") @db.Uuid
+  profileId           String       @map("profile_id") @db.Uuid
+  role                MemberRole   @default(member)
+  status              MemberStatus @default(active)
+  nickname            String?      @db.VarChar(100)
+  lastReadMessageId   String?      @map("last_read_message_id") @db.Uuid
+  unreadCount         Int          @default(0) @map("unread_count")
+  mutedUntil          DateTime?    @map("muted_until")
+  joinedAt            DateTime     @default(now()) @map("joined_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  group   Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  member  User  @relation(fields: [profileId], references: [profileId])
+
+  @@unique([groupId, profileId])
+  @@index([profileId])
+  @@index([groupId, status])
+  @@map("group_members")
+}
+
+model Message {
+  id               String        @id @default(uuid()) @db.Uuid
+  conversationId   String?       @map("conversation_id") @db.Uuid
+  groupId          String?       @map("group_id") @db.Uuid
+  senderProfileId  String        @map("sender_profile_id") @db.Uuid
+  content          String        @db.Text
+  messageType      MessageType   @default(text) @map("message_type")
+  status           MessageStatus @default(sent)
+  mediaUrl         String?       @map("media_url") @db.VarChar(500)
+  replyToId        String?       @map("reply_to_id") @db.Uuid
+  isEdited         Boolean       @default(false) @map("is_edited")
+  isDeleted        Boolean       @default(false) @map("is_deleted")
+  metadata         Json          @default("{}")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  sender       User          @relation("SentMessages", fields: [senderProfileId], references: [profileId])
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  group        Group?        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  replyTo      Message?      @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies      Message[]     @relation("MessageReplies")
+
+  @@index([conversationId, createdAt])
+  @@index([groupId, createdAt])
+  @@index([senderProfileId])
+  @@map("messages")
+}
